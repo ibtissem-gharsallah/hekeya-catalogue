@@ -7,19 +7,32 @@ import useProducts from "../hooks/useProducts.js";
 
 const money = (n) => `${n} DT`;
 
+// the Classic / Chic buttons and the colour swatches are paused in the Spotlight (it shows only the cover photo).
+// Set to true to bring them back.
+const SHOW_PICKERS = false;
+
 const SpotlightContent = ({ bag, discount }) => {
     const { t, tr, colorName } = useT();
     const root = useRef(null);
     const firstColorRun = useRef(true);
     const [colorIndex, setColorIndex] = useState(0);
+    const [versionIndex, setVersionIndex] = useState(0);
 
-    const colors = bag.colors || [];
-    const image = colors[colorIndex]?.image || bag.image;
+    // a bag can have versions (Gemini Classic / Chic): each has its own price and colours. Without versions everything works as before.
+    const versions = bag.versions || [];
+    const version = versions[versionIndex] || null;
+    const colors = version ? version.colors : bag.colors || [];
+    // the Spotlight shows ONLY the cover photo (cover.webp = bag.image). Version / colour photos come back when the pickers below are re-enabled.
+    const image = bag.image || colors[colorIndex]?.image;
 
     // prices: discount ON -> old price crossed out + new price + badge; OFF -> just the regular (old) price
-    const { oldPrice, newPrice, dimensions } = bag;
+    const { dimensions } = bag;
+    const { oldPrice, newPrice } = version || bag;
     const onSale = discount?.active && oldPrice != null && newPrice != null && newPrice < oldPrice;
     const regularPrice = oldPrice ?? newPrice;
+
+    // opens the product page (when the version / colour pickers are back, add ?version=...&color=... like before)
+    const bagLink = `/bag/${bag.slug ?? bag.id}`;
 
     useGSAP(
         () => {
@@ -61,7 +74,7 @@ const SpotlightContent = ({ bag, discount }) => {
                 { opacity: 1, xPercent: 0, duration: 0.8, ease: "power2.out", overwrite: "auto" }
             );
         },
-        { dependencies: [colorIndex], scope: root }
+        { dependencies: [colorIndex, versionIndex], scope: root }
     );
 
     return (
@@ -106,17 +119,40 @@ const SpotlightContent = ({ bag, discount }) => {
                         </div>
                     )}
 
-                    {tr(bag, "description") && <p className="sp-desc sp-fade">{tr(bag, "description")}</p>}
+                    {tr(bag, "description") && <p className="sp-desc sp-fade line-clamp-3">{tr(bag, "description")}</p>}
 
-                    {(dimensions?.height || dimensions?.width) && (
+                    {(dimensions?.height || dimensions?.width || dimensions?.depth) && (
                         <p className="sp-meta sp-fade">
-                            {dimensions.height && <span>{t("menu.height")} {dimensions.height}</span>}
-                            {dimensions.height && dimensions.width && <span aria-hidden="true"> · </span>}
-                            {dimensions.width && <span>{t("menu.width")} {dimensions.width}</span>}
+                            {[
+                                dimensions.height && `${t("menu.height")} ${dimensions.height}`,
+                                dimensions.width && `${t("menu.width")} ${dimensions.width}`,
+                                dimensions.depth && `${t("menu.depth")} ${dimensions.depth}`,
+                            ].filter(Boolean).join(" · ")}
                         </p>
                     )}
 
-                    {colors.length > 1 && (
+                    {/* PAUSED: Classic / Chic buttons (set SHOW_PICKERS = true at the top of the file to bring them back) */}
+                    {SHOW_PICKERS && versions.length > 1 && (
+                        <div className="sp-fade mt-6 flex flex-wrap items-center gap-3 lg:mt-[1.6vw] lg:gap-[0.9vw]" role="group" aria-label={t("product.version")}>
+                            {versions.map((v, i) => (
+                                <button
+                                    key={v.id}
+                                    type="button"
+                                    aria-pressed={i === versionIndex}
+                                    onClick={() => { setVersionIndex(i); }}
+                                    className={`cursor-pointer rounded-full border px-5 py-2 text-xs font-medium uppercase tracking-[0.2em] transition-colors duration-300 lg:px-[1.6vw] lg:py-[0.6vw] lg:text-[clamp(10px,0.8vw,13px)] ${
+                                        i === versionIndex ? "border-[#9B0209] bg-[#9B0209] text-[#f7f2ea]" : "border-[#9B0209]/40 text-[#9B0209] hover:border-[#9B0209]"
+                                    }`}
+                                >
+                                    {tr(v, "name")}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+
+                    {/* PAUSED: colour swatches (SHOW_PICKERS) */}
+                    {SHOW_PICKERS && colors.length > 1 && (
                         <div className="sp-swatches" role="group" aria-label={t("menu.colours")}>
                             {colors.map((color, i) => (
                                 <button
@@ -124,7 +160,7 @@ const SpotlightContent = ({ bag, discount }) => {
                                     type="button"
                                     aria-label={colorName(color.name)}
                                     aria-pressed={i === colorIndex}
-                                    onClick={() => setColorIndex(i)}
+                                    onClick={() => { setColorIndex(i); }}
                                     style={{ backgroundColor: color.hex }}
                                     className={`sp-swatch ${i === colorIndex ? "is-active" : ""}`}
                                 />
@@ -132,7 +168,7 @@ const SpotlightContent = ({ bag, discount }) => {
                         </div>
                     )}
 
-                    <Link to={`/bag/${bag.slug ?? bag.id}`} className="sp-cta sp-fade">
+                    <Link to={bagLink} className="sp-cta sp-fade">
                         {t("spotlight.meet", { name: bag.name })}
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M4 12h16M14 6l6 6-6 6" />

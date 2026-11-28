@@ -59,6 +59,7 @@ export default {
         colours: "Colours",
         discover: "Voir le produit",
         railHint: "Tap a bag to discover it",
+        depth: "Depth",
     },
 
     spotlight: {
@@ -142,6 +143,7 @@ export default {
         photoAlt: "{name}, photo {n} of {total}",
         prevPhoto: "Previous photo",
         nextPhoto: "Next photo",
+        version: "Version",
     },
     order: {
         eyebrow: "How to order",

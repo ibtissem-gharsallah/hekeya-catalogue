@@ -59,6 +59,7 @@ export default {
         colours: "Couleurs",
         discover: "View details",
         railHint: "Touchez un sac pour le découvrir",
+        depth: "Profondeur",
 
     },
 
@@ -102,6 +103,7 @@ export default {
         navy: "Bleu marine",
         camel: "Camel",
         nude: "Nude",
+        "dark brown": "Marron foncé",
     },
     care: {
         title: "Hekeya Care",
@@ -162,6 +164,7 @@ export default {
         photoAlt: "{name}, photo {n} sur {total}",
         prevPhoto: "Photo précédente",
         nextPhoto: "Photo suivante",
+        version: "Version",
     },
     order: {
         eyebrow: "Comment commander",

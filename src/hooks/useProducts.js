@@ -25,9 +25,10 @@ const fetchProducts = () => {
             const [productsRes, settingsRes] = await Promise.all([
                 supabase
                     .from("products")
-                    .select("*, product_colors(*)")
+                    .select("*, product_colors(*), product_versions(*)")
                     .order("sort_order")
-                    .order("sort_order", { referencedTable: "product_colors" }),
+                    .order("sort_order", { referencedTable: "product_colors" })
+                    .order("sort_order", { referencedTable: "product_versions" }),
                 // the on/off switch for the discount badge (a failure here never blocks the bags)
                 supabase.from("site_settings").select("discount_active, discount_percent").eq("id", 1).maybeSingle(),
             ]);
@@ -42,32 +43,44 @@ const fetchProducts = () => {
             };
             const num = (v) => (v == null ? null : Number(v));
 
-            const sliderLists = data.map((p) => ({
-                id: p.id,
-                slug: p.slug,
-                featuredAt: p.featured_at ?? null,
-                name: p.name,
-                image: imageUrl(p.image_path),
-                title: p.title,
-                description: p.description,
-                detail: p.detail,                         // used by the product page
-                leadTime: p.lead_time,
-                fr: { description: p.description_fr, detail: p.detail_fr, leadTime: p.lead_time_fr },   // French texts (empty -> English is shown)
-                dimensions: { height: p.height, width: p.width },
-                oldPrice: num(p.old_price),
-                newPrice: num(p.new_price),
-                material: p.material,
-                colors: (p.product_colors || []).map((c) => ({
-                    name: c.name,
-                    hex: c.hex,
-                    image: imageUrl(c.image_path),
-                })),
-            }));
+            const toColor = (c) => ({ name: c.name, hex: c.hex, image: imageUrl(c.image_path) });
 
-            // the "new" bag for the Spotlight section = the one with the most recent featured_at
+            const sliderLists = data.map((p) => {
+                // versions (e.g. Gemini Classic / Gemini Chic): each has its own price and its own colours. A bag without versions is exactly as before.
+                const versions = (p.product_versions || []).map((v) => ({
+                    id: v.id,
+                    slug: v.slug,
+                    name: v.name,
+                    fr: { name: v.name_fr },
+                    oldPrice: num(v.old_price),
+                    newPrice: num(v.new_price),
+                    colors: (p.product_colors || []).filter((c) => c.version_id === v.id).map(toColor),
+                }));
+                const own = (p.product_colors || []).filter((c) => c.version_id == null).map(toColor);
+                return {
+                    id: p.id,
+                    slug: p.slug,
+                    featuredAt: p.featured_at ?? null,
+                    name: p.name,
+                    image: imageUrl(p.image_path),
+                    title: p.title,
+                    description: p.description,
+                    detail: p.detail,                         // used by the product page
+                    leadTime: p.lead_time,
+                    fr: { description: p.description_fr, detail: p.detail_fr, leadTime: p.lead_time_fr },   // French texts (empty -> English is shown)
+                    dimensions: { height: p.height, width: p.width, depth: p.depth },
+                    oldPrice: num(p.old_price) ?? versions[0]?.oldPrice ?? null,
+                    newPrice: num(p.new_price) ?? versions[0]?.newPrice ?? null,
+                    material: p.material,
+                    versions,                                                // [] for a bag without versions
+                    colors: versions.length ? versions[0].colors : own,      // the catalogue shows the first version's colours
+                };
+            });
+
+            // the "new" bag for the Spotlight section = the one with the most recent featured_at that has ALREADY arrived (future dates wait)
             const featured =
                 sliderLists
-                    .filter((b) => b.featuredAt)
+                    .filter((b) => b.featuredAt && new Date(b.featuredAt) <= Date.now())   // a future date = scheduled: not featured yet
                     .sort((a, b) => new Date(b.featuredAt) - new Date(a.featuredAt))[0] || null;
 
             // the Spotlight bag photo: start NOW, the data has just arrived (this was the slowest photo of the page)

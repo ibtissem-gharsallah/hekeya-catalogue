@@ -42,14 +42,24 @@ const ProductView = ({ item, items, kind, discount }) => {
     const [orderOpen, setOrderOpen] = useState(false);
     const [custom, setCustom] = useState(false);      // keychains: custom design card chosen (+ CUSTOM_CARD_PRICE)
     const extra = kind === "keychain" && custom ? CUSTOM_CARD_PRICE : 0;
+    // bags with versions (Gemini Classic / Chic): each version has its own price and colours. /bag/gemini?version=chic&color=beige
+    const versions = item.versions || [];
+    const [versionIndex, setVersionIndex] = useState(() => {
+        const wanted = params.get("version")?.toLowerCase();
+        const i = wanted ? versions.findIndex((v) => String(v.slug).toLowerCase() === wanted) : -1;
+        return i >= 0 ? i : 0;
+    });
+    const version = versions[versionIndex] || null;
+    const colors = version ? version.colors : item.colors || [];
+    const fullName = version ? `${item.name} ${tr(version, "name")}` : item.name;
+
     // a link like /bag/rosa?color=pink opens on that colour
     const [photoIndex, setPhotoIndex] = useState(() => {
         const wanted = params.get("color")?.toLowerCase();
-        const i = wanted ? (item.colors || []).findIndex((c) => String(c.name).toLowerCase() === wanted) : -1;
+        const i = wanted ? colors.findIndex((c) => String(c.name).toLowerCase() === wanted) : -1;
         return i >= 0 ? i : 0;
     });
 
-    const colors = item.colors || [];
     // the photos: a bag has one per colour, a keychain has its own gallery (one photo or more)
     const photos = colors.length
         ? colors.map((c) => ({ image: c.image, hex: c.hex, name: c.name }))
@@ -59,11 +69,12 @@ const ProductView = ({ item, items, kind, discount }) => {
     const image = photos[photoIndex]?.image || item.image;
     const colourLabel = colors[photoIndex] ? colorName(colors[photoIndex].name) : "";
     const photoAlt = colourLabel
-        ? `${item.name}, ${colourLabel}`
-        : hasGallery ? t("product.photoAlt", { name: item.name, n: photoIndex + 1, total: photos.length }) : item.name;
+        ? `${fullName}, ${colourLabel}`
+        : hasGallery ? t("product.photoAlt", { name: fullName, n: photoIndex + 1, total: photos.length }) : fullName;
 
     // prices: discount ON -> old price crossed out + new price + badge; OFF -> just the regular (old) price
-    const { oldPrice, newPrice, dimensions } = item;
+    const { dimensions } = item;
+    const { oldPrice, newPrice } = version || item;
     const onSale = discount?.active && oldPrice != null && newPrice != null && newPrice < oldPrice;
     const regularPrice = oldPrice ?? newPrice;
 
@@ -74,6 +85,7 @@ const ProductView = ({ item, items, kind, discount }) => {
     const specs = [];
     if (dimensions?.height) specs.push({ k: t("menu.height"), v: dimensions.height });
     if (dimensions?.width) specs.push({ k: t("menu.width"), v: dimensions.width });
+    if (dimensions?.depth) specs.push({ k: t("menu.depth"), v: dimensions.depth });
     if (item.material) specs.push({ k: t("product.material"), v: item.material });
     if (leadTime) specs.push({ k: t("product.leadTime"), v: leadTime });
 
@@ -87,12 +99,12 @@ const ProductView = ({ item, items, kind, discount }) => {
     const sizeText = [dimensions?.height && `${t("menu.height")} ${dimensions.height}`, dimensions?.width && `${t("menu.width")} ${dimensions.width}`].filter(Boolean).join(" · ");
     const basePrice = onSale ? newPrice : regularPrice;
     const priceNow = basePrice != null ? basePrice + extra : null;
-    const productUrl = `${window.location.origin}/${cfg.path}/${item.slug ?? item.id}${colors[photoIndex] ? `?color=${encodeURIComponent(String(colors[photoIndex].name).toLowerCase())}` : ""}`;
+    const productUrl = `${window.location.origin}/${cfg.path}/${item.slug ?? item.id}${[version && `version=${encodeURIComponent(version.slug)}`, colors[photoIndex] && `color=${encodeURIComponent(String(colors[photoIndex].name).toLowerCase())}`].filter(Boolean).map((q, i) => `${i ? "&" : "?"}${q}`).join("")}`;
     const message = [
         t("order.msg.hello"),
         t("order.msg.intro"),
         "",
-        `• ${t("order.msg.product", { name: item.name })}`,
+        `• ${t("order.msg.product", { name: fullName })}`,
         colourLabel ? `• ${t("order.msg.colour", { colour: colourLabel })}` : false,
         extra ? `• ${t("order.msg.customCard", { fee: money(CUSTOM_CARD_PRICE) })}` : false,
         priceNow != null ? `• ${t("order.msg.price", { price: money(priceNow) })}` : false,
@@ -101,13 +113,13 @@ const ProductView = ({ item, items, kind, discount }) => {
         "",
         t("order.msg.thanks"),
     ].filter((line) => line !== false).join("\n");
-    const emailHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(t("product.orderSubject", { name: item.name }))}&body=${encodeURIComponent(message)}`;
+    const emailHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(t("product.orderSubject", { name: fullName }))}&body=${encodeURIComponent(message)}`;
 
     // browser tab title
     useEffect(() => {
-        document.title = `${item.name} · Hekeya`;
+        document.title = `${fullName} · Hekeya`;
         return () => { document.title = "Hekeya"; };
-    }, [item.name]);
+    }, [fullName]);
 
     // load the other photos in the background so switching never shows a blank
     useEffect(() => {
@@ -155,8 +167,15 @@ const ProductView = ({ item, items, kind, discount }) => {
             gsap.fromTo(".pv-img", { opacity: 0, xPercent: dir.current * 14 }, { opacity: 1, xPercent: 0, duration: 0.8, ease: "power3.out", overwrite: "auto" });
             gsap.fromTo(".pv-bgname span", { opacity: 0.4, y: 20 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out", overwrite: "auto" });
         },
-        { dependencies: [photoIndex], scope: root }
+        { dependencies: [photoIndex, versionIndex], scope: root }
     );
+
+    // another version: same colour position (Beige stays Beige), new photo, new price
+    const pickVersion = (i) => {
+        if (i === versionIndex) return;
+        dir.current = i > versionIndex ? 1 : -1;
+        setVersionIndex(i);
+    };
 
     const pickPhoto = (i) => {
         if (i === photoIndex) return;
@@ -192,7 +211,7 @@ const ProductView = ({ item, items, kind, discount }) => {
     const onPointerLeave = () => { drag.current = null; quick.current?.x(0); quick.current?.y(0); };
 
     return (
-        <section id="product" ref={root} className="relative w-full overflow-hidden px-5 pb-20 pt-14 md:pt-24 lg:px-[7vw] lg:pb-[6vw] lg:pt-[6.5vw]">
+        <section id="product" ref={root} className="relative w-full overflow-hidden px-5 pb-20 pt-16 md:pt-24 lg:px-[7vw] lg:pb-[6vw] lg:pt-[6.5vw]">
             {/* yarn balls (decoration) */}
             <img src="/images/yarn-left.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" className="pv-yarn-a pointer-events-none absolute left-0 top-[40%] z-0 w-[8vw] lg:top-[20vw] lg:w-auto lg:h-[16vw]" />
             <img src="/images/yarn-right.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" className="pv-yarn-b pointer-events-none absolute right-0 top-[18vw] z-0 hidden h-[15vw] w-auto lg:block" />
@@ -306,22 +325,35 @@ const ProductView = ({ item, items, kind, discount }) => {
                         </div>
                     )}
 
+                    {/* versions (only when the bag has more than one): the price, the photos and the colours follow the choice */}
+                    {versions.length > 1 && (
+                        <div className="pv-fade mt-5 lg:mt-[1.4vw]">
+                            <p className="text-[11px] uppercase tracking-[0.2em] text-black/60 lg:text-[clamp(10px,0.8vw,13px)]">
+                                {t("product.version")}: <span className="font-semibold text-[#9B0209]">{tr(version, "name")}</span>
+                            </p>
+                            <div className="mt-3 flex flex-wrap items-center gap-3 lg:gap-[0.9vw]" role="group" aria-label={t("product.version")}>
+                                {versions.map((v, i) => (
+                                    <button
+                                        key={v.id}
+                                        type="button"
+                                        aria-pressed={i === versionIndex}
+                                        onClick={() => pickVersion(i)}
+                                        className={`cursor-pointer rounded-full border px-5 py-2 text-xs font-medium uppercase tracking-[0.2em] transition-colors duration-300 lg:px-[1.6vw] lg:py-[0.6vw] lg:text-[clamp(10px,0.8vw,13px)] ${
+                                            i === versionIndex ? "border-[#9B0209] bg-[#9B0209] text-[#f7f2ea]" : "border-[#9B0209]/40 text-[#9B0209] hover:border-[#9B0209]"
+                                        }`}
+                                    >
+                                        {tr(v, "name")}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
                     {description && (
                         <p className="pv-fade mt-5 max-w-[46ch] text-base leading-relaxed text-black/85 lg:mt-[1.6vw] lg:max-w-[32vw] lg:text-[clamp(15px,1.25vw,22px)]">{description}</p>
                     )}
                     {detail && (
                         <p className="pv-fade font-serif mt-3 max-w-[46ch] text-base italic text-[#9B0209] lg:mt-[0.8vw] lg:max-w-[32vw] lg:text-[clamp(14px,1.1vw,19px)]">{detail}</p>
-                    )}
-
-                    {specs.length > 0 && (
-                        <dl className="mt-7 grid w-full max-w-md grid-cols-2 gap-3 lg:mt-[2vw] lg:max-w-[32vw] lg:gap-[0.9vw]">
-                            {specs.map((s) => (
-                                <div key={s.k} className="pv-fade rounded-2xl border border-[#9B0209]/25 bg-white/50 px-4 py-3 lg:px-[1.2vw] lg:py-[0.9vw]">
-                                    <dt className="text-[10px] uppercase tracking-[0.2em] text-[#9B0209] lg:text-[clamp(9px,0.7vw,12px)]">{s.k}</dt>
-                                    <dd className="mt-1 text-base text-black/85 lg:text-[clamp(14px,1.15vw,20px)]">{s.v}</dd>
-                                </div>
-                            ))}
-                        </dl>
                     )}
 
                     {/* keychains only: custom design card, a switch that adds its fee to the price */}
@@ -367,6 +399,17 @@ const ProductView = ({ item, items, kind, discount }) => {
                     <Link to="#care" className="pv-fade font-serif mt-5 text-base italic text-[#9B0209] underline-offset-4 hover:underline lg:mt-[1.2vw] lg:text-[clamp(14px,1.1vw,19px)]">
                         {t("product.care")}
                     </Link>
+
+                    {specs.length > 0 && (
+                        <dl className="mt-10 grid w-full max-w-md grid-cols-2 gap-3 lg:mt-[3vw] lg:max-w-[32vw] lg:gap-[0.9vw]">
+                            {specs.map((s) => (
+                                <div key={s.k} className="pv-fade rounded-2xl border border-[#9B0209]/25 bg-white/50 px-4 py-3 lg:px-[1.2vw] lg:py-[0.9vw]">
+                                    <dt className="text-[10px] uppercase tracking-[0.2em] text-[#9B0209] lg:text-[clamp(9px,0.7vw,12px)]">{s.k}</dt>
+                                    <dd className="mt-1 text-base text-black/85 lg:text-[clamp(14px,1.15vw,20px)]">{s.v}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    )}
                 </div>
             </div>
 
