@@ -38,7 +38,7 @@ const Thumb = ({ bag }) => {
     );
 };
 
-const MenuContent = ({ sliderLists, discount }) => {
+const MenuContent = ({ sliderLists }) => {
     const { t, tr, colorName } = useT();
     const contentRef =useRef();
     const railRef = useRef(null);     // the row of thumbnails
@@ -192,11 +192,13 @@ const MenuContent = ({ sliderLists, discount }) => {
     const prevCocktail=getCocktailAt(-1);
     const nextCocktail = getCocktailAt(1)
     const colors = currentCocktail.colors || [];
+    const soldOut = colors[colorIndex]?.inStock === false;   // this colour is switched off in Supabase
     const currentImage = colors[colorIndex]?.image || currentCocktail.image;
 
-    // prices: with the discount ON -> old price crossed out + new price + badge; OFF -> just the regular (old) price
+    // prices: with the new price lower than old price -> old price crossed out + new price + badge; OFF -> just the regular (old) price
     const { oldPrice, newPrice, dimensions } = currentCocktail;
-    const onSale = discount?.active && oldPrice != null && newPrice != null && newPrice < oldPrice;
+    const onSale = oldPrice != null && newPrice != null && newPrice < oldPrice;   // per bag: sale = new price lower than old price
+    const percent = onSale ? Math.round((1 - newPrice / oldPrice) * 100) : 0;
     const regularPrice = oldPrice ?? newPrice;
     const money = (n) => `${n} DT`;
 
@@ -223,7 +225,7 @@ const MenuContent = ({ sliderLists, discount }) => {
                         aria-pressed={i === colorIndex}
                         onClick={() => setColorIndex(i)}
                         style={{ backgroundColor: color.hex }}
-                        className={`swatch ${i === colorIndex ? 'is-active' : ''}`}
+                        className={`swatch ${i === colorIndex ? 'is-active' : ''} ${color.inStock === false ? '[background-image:linear-gradient(135deg,transparent_45%,#9B0209_45%,#9B0209_55%,transparent_55%)] [filter:grayscale(0.5)]' : ''}`}
                     />
                 ))}
             </div>
@@ -311,7 +313,7 @@ const MenuContent = ({ sliderLists, discount }) => {
                                         <>
                                             <span className="price-old">{money(oldPrice)}</span>
                                             <span className="price-new">{money(newPrice)}</span>
-                                            <span className="price-badge">{t("menu.badge", { percent: discount.percent })}</span>
+                                            <span className="price-badge">{t("menu.badge", { percent })}</span>
                                         </>
                                     ) : (
                                         <span className="price-new">{money(regularPrice)}</span>
@@ -330,11 +332,12 @@ const MenuContent = ({ sliderLists, discount }) => {
                                 <button
                                     type="button"
                                     onClick={() => setOrderOpen(true)}
-                                    className="group relative cursor-pointer rounded-full bg-[#9B0209] px-6 lg:w-[14vw] lg:min-w-44 py-2.5 text-xs uppercase tracking-[0.2em] text-[#f7f2ea] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-[#6f0107] active:translate-y-0 lg:px-[1.8vw] lg:py-[0.75vw] lg:text-[clamp(11px,0.85vw,15px)]"
+                                    disabled={soldOut}
+                                    className="group relative cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:bg-[#9B0209] rounded-full bg-[#9B0209] px-6 lg:w-[14vw] lg:min-w-44 py-2.5 text-xs uppercase tracking-[0.2em] text-[#f7f2ea] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-[#6f0107] active:translate-y-0 lg:px-[1.8vw] lg:py-[0.75vw] lg:text-[clamp(11px,0.85vw,15px)]"
                                 >
                                     {/* soft ring that pulses now and then */}
-                                    <span aria-hidden="true" className="cta-pulse pointer-events-none absolute inset-0 rounded-full border-2 border-[#9B0209]" />
-                                    {t("product.order")}
+                                    {!soldOut && <span aria-hidden="true" className="cta-pulse pointer-events-none absolute inset-0 rounded-full border-2 border-[#9B0209]" />}
+                                    {soldOut ? t("product.soldOut") : t("product.order")}
                                 </button>
                                 <Link
                                     to={`/bag/${currentCocktail.slug ?? currentCocktail.id}`}
@@ -363,10 +366,10 @@ const MenuContent = ({ sliderLists, discount }) => {
 
 // loads the bags from Supabase, then renders the original Menu untouched
 const Menu = () => {
-    const { sliderLists, loading, discount } = useProducts();
+    const { sliderLists, loading } = useProducts();
     // placeholder keeps #menu in the page (same height) while loading
     if (loading || !sliderLists.length) return <section id="menu" aria-busy="true" className="min-h-[680px] lg:min-h-0" />;
-    return <MenuContent sliderLists={sliderLists} discount={discount} />;
+    return <MenuContent sliderLists={sliderLists} />;
 };
 
 export default Menu;

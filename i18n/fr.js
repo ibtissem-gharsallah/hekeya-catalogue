@@ -165,6 +165,7 @@ export default {
         prevPhoto: "Photo précédente",
         nextPhoto: "Photo suivante",
         version: "Version",
+        soldOut: "Rupture de stock",
     },
     order: {
         eyebrow: "Comment commander",

@@ -11,7 +11,7 @@ const money = (n) => `${n} DT`;
 // Set to true to bring them back.
 const SHOW_PICKERS = false;
 
-const SpotlightContent = ({ bag, discount }) => {
+const SpotlightContent = ({ bag }) => {
     const { t, tr, colorName } = useT();
     const root = useRef(null);
     const firstColorRun = useRef(true);
@@ -25,10 +25,11 @@ const SpotlightContent = ({ bag, discount }) => {
     // the Spotlight shows ONLY the cover photo (cover.webp = bag.image). Version / colour photos come back when the pickers below are re-enabled.
     const image = bag.image || colors[colorIndex]?.image;
 
-    // prices: discount ON -> old price crossed out + new price + badge; OFF -> just the regular (old) price
+    // prices: new price lower than old price -> old price crossed out + new price + badge; OFF -> just the regular (old) price
     const { dimensions } = bag;
     const { oldPrice, newPrice } = version || bag;
-    const onSale = discount?.active && oldPrice != null && newPrice != null && newPrice < oldPrice;
+    const onSale = oldPrice != null && newPrice != null && newPrice < oldPrice;   // per bag: sale = new price lower than old price
+    const percent = onSale ? Math.round((1 - newPrice / oldPrice) * 100) : 0;
     const regularPrice = oldPrice ?? newPrice;
 
     // opens the product page (when the version / colour pickers are back, add ?version=...&color=... like before)
@@ -111,7 +112,7 @@ const SpotlightContent = ({ bag, discount }) => {
                                 <>
                                     <span className="price-old">{money(oldPrice)}</span>
                                     <span className="price-new">{money(newPrice)}</span>
-                                    <span className="price-badge">{t("menu.badge", { percent: discount.percent })}</span>
+                                    <span className="price-badge">{t("menu.badge", { percent })}</span>
                                 </>
                             ) : (
                                 <span className="price-new">{money(regularPrice)}</span>
@@ -200,11 +201,11 @@ const SpotlightContent = ({ bag, discount }) => {
 
 // the newest bag comes from Supabase (the one with the most recent featured_at); nothing renders if there is none
 const Spotlight = () => {
-    const { featured, discount, loading } = useProducts();
+    const { featured, loading } = useProducts();
     // while loading, keep the section's space so nothing below jumps when the bag appears
     if (loading) return <section id="spotlight" aria-hidden="true" className="min-h-[760px] lg:min-h-[48vw]" />;
     if (!featured) return null;
-    return <SpotlightContent bag={featured} discount={discount} />;
+    return <SpotlightContent bag={featured} />;
 };
 
 export default Spotlight;

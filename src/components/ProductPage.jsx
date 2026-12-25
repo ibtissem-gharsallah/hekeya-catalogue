@@ -18,6 +18,9 @@ import { CONTACT_EMAIL } from "../../constants/contact.js";
 
 const money = (n) => `${n} DT`;
 
+// a colour switched off in Supabase (in_stock = false): crossed out swatch, still visible
+const OUT = "[background-image:linear-gradient(135deg,transparent_45%,#9B0209_45%,#9B0209_55%,transparent_55%)] [filter:grayscale(0.5)]";
+
 const KINDS = {
     bag: { path: "bag", back: "/bags", kind: "product.kindBag", backLabel: "product.backBag" },
     keychain: { path: "keychain", back: "/keychains", kind: "product.kindKeychain", backLabel: "product.backKeychain" },
@@ -29,7 +32,7 @@ const ArrowIcon = ({ dir = "right", className = "" }) => (
     </svg>
 );
 
-const ProductView = ({ item, items, kind, discount }) => {
+const ProductView = ({ item, items, kind }) => {
     const { t, tr, colorName } = useT();
     const cfg = KINDS[kind];
     const root = useRef(null);
@@ -62,20 +65,22 @@ const ProductView = ({ item, items, kind, discount }) => {
 
     // the photos: a bag has one per colour, a keychain has its own gallery (one photo or more)
     const photos = colors.length
-        ? colors.map((c) => ({ image: c.image, hex: c.hex, name: c.name }))
+        ? colors.map((c) => ({ image: c.image, hex: c.hex, name: c.name, inStock: c.inStock }))
         : (item.images || []).map((src) => ({ image: src }));
     const hasGallery = photos.length > 1;
     const hasColours = colors.length > 1;
     const image = photos[photoIndex]?.image || item.image;
     const colourLabel = colors[photoIndex] ? colorName(colors[photoIndex].name) : "";
+    const soldOut = colors[photoIndex]?.inStock === false;
     const photoAlt = colourLabel
         ? `${fullName}, ${colourLabel}`
         : hasGallery ? t("product.photoAlt", { name: fullName, n: photoIndex + 1, total: photos.length }) : fullName;
 
-    // prices: discount ON -> old price crossed out + new price + badge; OFF -> just the regular (old) price
+    // prices: new price lower than old price -> old price crossed out + new price + badge; OFF -> just the regular (old) price
     const { dimensions } = item;
     const { oldPrice, newPrice } = version || item;
-    const onSale = discount?.active && oldPrice != null && newPrice != null && newPrice < oldPrice;
+    const onSale = oldPrice != null && newPrice != null && newPrice < oldPrice;   // per bag: sale = new price lower than old price
+    const percent = onSale ? Math.round((1 - newPrice / oldPrice) * 100) : 0;
     const regularPrice = oldPrice ?? newPrice;
 
     const description = tr(item, "description");
@@ -292,6 +297,7 @@ const ProductView = ({ item, items, kind, discount }) => {
                                     ) : (
                                         <span className="block h-full w-full" style={{ backgroundColor: c.hex }} />
                                     )}
+                                    {c.inStock === false && <span className="absolute inset-0 bg-[#f7f2ea]/60" aria-hidden="true" />}
                                     {c.hex && <span className="absolute bottom-1 right-1 size-3 rounded-full border border-black/20" style={{ backgroundColor: c.hex }} aria-hidden="true" />}
                                 </button>
                             ))}
@@ -316,7 +322,7 @@ const ProductView = ({ item, items, kind, discount }) => {
                                     <span className="text-base text-black/45 line-through lg:text-[clamp(14px,1.2vw,20px)]">{money(oldPrice)}</span>
                                     <span className="font-numerals text-4xl leading-none lg:text-[clamp(30px,2.8vw,50px)]">{money(newPrice + extra)}</span>
                                     <span className="rounded-full bg-[#9B0209] px-3 py-1 text-[11px] uppercase tracking-[0.12em] text-[#f7f2ea] lg:px-[0.9vw] lg:py-[0.3vw] lg:text-[clamp(10px,0.8vw,13px)]">
-                                        {t("menu.badge", { percent: discount.percent })}
+                                        {t("menu.badge", { percent })}
                                     </span>
                                 </>
                             ) : (
@@ -367,6 +373,7 @@ const ProductView = ({ item, items, kind, discount }) => {
                         <div className="pv-fade mt-7 lg:mt-[2vw]">
                             <p className="text-[11px] uppercase tracking-[0.2em] text-black/60 lg:text-[clamp(10px,0.8vw,13px)]">
                                 {t("product.colour")}: <span className="font-semibold text-[#9B0209]">{colourLabel}</span>
+                                {soldOut && <span className="text-black/55"> · {t("product.soldOut")}</span>}
                             </p>
                             <div className="mt-3 flex flex-wrap items-center gap-3 lg:gap-[0.9vw]" role="group" aria-label={t("menu.colours")}>
                                 {colors.map((c, i) => (
@@ -379,21 +386,27 @@ const ProductView = ({ item, items, kind, discount }) => {
                                         style={{ backgroundColor: c.hex }}
                                         className={`pv-swatch size-9 shrink-0 cursor-pointer rounded-full border border-black/20 transition-[scale] duration-300 hover:scale-110 lg:size-[clamp(28px,2.3vw,42px)] ${
                                             i === photoIndex ? "scale-110 ring-2 ring-[#9B0209] ring-offset-2 ring-offset-[#f7f2ea]" : ""
-                                        }`}
+                                        } ${c.inStock === false ? OUT : ""}`}
                                     />
                                 ))}
                             </div>
                         </div>
                     )}
 
-                    <button
-                        type="button"
-                        onClick={() => setOrderOpen(true)}
-                        className="pv-fade group mt-8 inline-flex cursor-pointer items-center gap-4 rounded-full bg-[#9B0209] px-9 py-4 text-sm uppercase tracking-[0.22em] text-[#f7f2ea] transition-colors duration-300 hover:bg-[#6f0107] lg:mt-[2.4vw] lg:gap-[1.1vw] lg:px-[2.6vw] lg:py-[1.15vw] lg:text-[clamp(12px,0.9vw,16px)]"
-                    >
-                        {t("product.order")}
-                        <ArrowIcon className="w-5 transition-transform duration-300 group-hover:translate-x-1.5" />
-                    </button>
+                    {soldOut ? (
+                        <button type="button" disabled className="pv-fade mt-8 inline-flex cursor-not-allowed items-center rounded-full border border-[#9B0209]/40 px-9 py-4 text-sm uppercase tracking-[0.22em] text-[#9B0209]/60 lg:mt-[2.4vw] lg:px-[2.6vw] lg:py-[1.15vw] lg:text-[clamp(12px,0.9vw,16px)]">
+                            {t("product.soldOut")}
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => setOrderOpen(true)}
+                            className="pv-fade group mt-8 inline-flex cursor-pointer items-center gap-4 rounded-full bg-[#9B0209] px-9 py-4 text-sm uppercase tracking-[0.22em] text-[#f7f2ea] transition-colors duration-300 hover:bg-[#6f0107] lg:mt-[2.4vw] lg:gap-[1.1vw] lg:px-[2.6vw] lg:py-[1.15vw] lg:text-[clamp(12px,0.9vw,16px)]"
+                        >
+                            {t("product.order")}
+                            <ArrowIcon className="w-5 transition-transform duration-300 group-hover:translate-x-1.5" />
+                        </button>
+                    )}
 
                     {/* scrolls down to the Hekeya Care section at the bottom of this same page */}
                     <Link to="#care" className="pv-fade font-serif mt-5 text-base italic text-[#9B0209] underline-offset-4 hover:underline lg:mt-[1.2vw] lg:text-[clamp(14px,1.1vw,19px)]">
@@ -457,11 +470,11 @@ const NotFound = ({ kind }) => {
 /* /bag/:slug */
 export const BagPage = () => {
     const { slug } = useParams();
-    const { sliderLists, discount, loading } = useProducts();
+    const { sliderLists, loading } = useProducts();
     if (loading) return <Loading />;
     const item = sliderLists.find((b) => String(b.slug) === slug || String(b.id) === slug);
     if (!item) return <NotFound kind="bag" />;
-    return <ProductView key={item.id} item={item} items={sliderLists} kind="bag" discount={discount} />;
+    return <ProductView key={item.id} item={item} items={sliderLists} kind="bag" />;
 };
 
 /* /keychain/:slug (same page, a keychain has one photo and a single price) */
@@ -472,5 +485,5 @@ export const KeychainPage = () => {
     const items = keychains.map((k) => ({ ...k, colors: [], oldPrice: null, newPrice: k.price, material: null, detail: null, leadTime: null }));
     const item = items.find((k) => String(k.slug) === slug || String(k.id) === slug);
     if (!item) return <NotFound kind="keychain" />;
-    return <ProductView key={item.id} item={item} items={items} kind="keychain" discount={null} />;
+    return <ProductView key={item.id} item={item} items={items} kind="keychain" />;
 };
