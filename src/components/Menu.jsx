@@ -38,7 +38,7 @@ const Thumb = ({ bag }) => {
     );
 };
 
-const MenuContent = ({ sliderLists, discount }) => {
+const MenuContent = ({ sliderLists }) => {
     const { t, tr, colorName } = useT();
     const contentRef =useRef();
     const railRef = useRef(null);     // the row of thumbnails
@@ -194,9 +194,10 @@ const MenuContent = ({ sliderLists, discount }) => {
     const colors = currentCocktail.colors || [];
     const currentImage = colors[colorIndex]?.image || currentCocktail.image;
 
-    // prices: with the discount ON -> old price crossed out + new price + badge; OFF -> just the regular (old) price
+    // prices: with the new price lower than old price -> old price crossed out + new price + badge; OFF -> just the regular (old) price
     const { oldPrice, newPrice, dimensions } = currentCocktail;
-    const onSale = discount?.active && oldPrice != null && newPrice != null && newPrice < oldPrice;
+    const onSale = oldPrice != null && newPrice != null && newPrice < oldPrice;   // per bag: sale = new price lower than old price
+    const percent = onSale ? Math.round((1 - newPrice / oldPrice) * 100) : 0;
     const regularPrice = oldPrice ?? newPrice;
     const money = (n) => `${n} DT`;
 
@@ -311,7 +312,7 @@ const MenuContent = ({ sliderLists, discount }) => {
                                         <>
                                             <span className="price-old">{money(oldPrice)}</span>
                                             <span className="price-new">{money(newPrice)}</span>
-                                            <span className="price-badge">{t("menu.badge", { percent: discount.percent })}</span>
+                                            <span className="price-badge">{t("menu.badge", { percent })}</span>
                                         </>
                                     ) : (
                                         <span className="price-new">{money(regularPrice)}</span>
@@ -363,10 +364,10 @@ const MenuContent = ({ sliderLists, discount }) => {
 
 // loads the bags from Supabase, then renders the original Menu untouched
 const Menu = () => {
-    const { sliderLists, loading, discount } = useProducts();
+    const { sliderLists, loading } = useProducts();
     // placeholder keeps #menu in the page (same height) while loading
     if (loading || !sliderLists.length) return <section id="menu" aria-busy="true" className="min-h-[680px] lg:min-h-0" />;
-    return <MenuContent sliderLists={sliderLists} discount={discount} />;
+    return <MenuContent sliderLists={sliderLists} />;
 };
 
 export default Menu;

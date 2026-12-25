@@ -29,7 +29,7 @@ const ArrowIcon = ({ dir = "right", className = "" }) => (
     </svg>
 );
 
-const ProductView = ({ item, items, kind, discount }) => {
+const ProductView = ({ item, items, kind }) => {
     const { t, tr, colorName } = useT();
     const cfg = KINDS[kind];
     const root = useRef(null);
@@ -72,10 +72,11 @@ const ProductView = ({ item, items, kind, discount }) => {
         ? `${fullName}, ${colourLabel}`
         : hasGallery ? t("product.photoAlt", { name: fullName, n: photoIndex + 1, total: photos.length }) : fullName;
 
-    // prices: discount ON -> old price crossed out + new price + badge; OFF -> just the regular (old) price
+    // prices: new price lower than old price -> old price crossed out + new price + badge; OFF -> just the regular (old) price
     const { dimensions } = item;
     const { oldPrice, newPrice } = version || item;
-    const onSale = discount?.active && oldPrice != null && newPrice != null && newPrice < oldPrice;
+    const onSale = oldPrice != null && newPrice != null && newPrice < oldPrice;   // per bag: sale = new price lower than old price
+    const percent = onSale ? Math.round((1 - newPrice / oldPrice) * 100) : 0;
     const regularPrice = oldPrice ?? newPrice;
 
     const description = tr(item, "description");
@@ -316,7 +317,7 @@ const ProductView = ({ item, items, kind, discount }) => {
                                     <span className="text-base text-black/45 line-through lg:text-[clamp(14px,1.2vw,20px)]">{money(oldPrice)}</span>
                                     <span className="font-numerals text-4xl leading-none lg:text-[clamp(30px,2.8vw,50px)]">{money(newPrice + extra)}</span>
                                     <span className="rounded-full bg-[#9B0209] px-3 py-1 text-[11px] uppercase tracking-[0.12em] text-[#f7f2ea] lg:px-[0.9vw] lg:py-[0.3vw] lg:text-[clamp(10px,0.8vw,13px)]">
-                                        {t("menu.badge", { percent: discount.percent })}
+                                        {t("menu.badge", { percent })}
                                     </span>
                                 </>
                             ) : (
@@ -457,11 +458,11 @@ const NotFound = ({ kind }) => {
 /* /bag/:slug */
 export const BagPage = () => {
     const { slug } = useParams();
-    const { sliderLists, discount, loading } = useProducts();
+    const { sliderLists, loading } = useProducts();
     if (loading) return <Loading />;
     const item = sliderLists.find((b) => String(b.slug) === slug || String(b.id) === slug);
     if (!item) return <NotFound kind="bag" />;
-    return <ProductView key={item.id} item={item} items={sliderLists} kind="bag" discount={discount} />;
+    return <ProductView key={item.id} item={item} items={sliderLists} kind="bag" />;
 };
 
 /* /keychain/:slug (same page, a keychain has one photo and a single price) */
@@ -472,5 +473,5 @@ export const KeychainPage = () => {
     const items = keychains.map((k) => ({ ...k, colors: [], oldPrice: null, newPrice: k.price, material: null, detail: null, leadTime: null }));
     const item = items.find((k) => String(k.slug) === slug || String(k.id) === slug);
     if (!item) return <NotFound kind="keychain" />;
-    return <ProductView key={item.id} item={item} items={items} kind="keychain" discount={null} />;
+    return <ProductView key={item.id} item={item} items={items} kind="keychain" />;
 };
