@@ -192,6 +192,7 @@ const MenuContent = ({ sliderLists }) => {
     const prevCocktail=getCocktailAt(-1);
     const nextCocktail = getCocktailAt(1)
     const colors = currentCocktail.colors || [];
+    const soldOut = colors[colorIndex]?.inStock === false;   // this colour is switched off in Supabase
     const currentImage = colors[colorIndex]?.image || currentCocktail.image;
 
     // prices: with the new price lower than old price -> old price crossed out + new price + badge; OFF -> just the regular (old) price
@@ -224,7 +225,7 @@ const MenuContent = ({ sliderLists }) => {
                         aria-pressed={i === colorIndex}
                         onClick={() => setColorIndex(i)}
                         style={{ backgroundColor: color.hex }}
-                        className={`swatch ${i === colorIndex ? 'is-active' : ''}`}
+                        className={`swatch ${i === colorIndex ? 'is-active' : ''} ${color.inStock === false ? '[background-image:linear-gradient(135deg,transparent_45%,#9B0209_45%,#9B0209_55%,transparent_55%)] [filter:grayscale(0.5)]' : ''}`}
                     />
                 ))}
             </div>
@@ -331,11 +332,12 @@ const MenuContent = ({ sliderLists }) => {
                                 <button
                                     type="button"
                                     onClick={() => setOrderOpen(true)}
-                                    className="group relative cursor-pointer rounded-full bg-[#9B0209] px-6 lg:w-[14vw] lg:min-w-44 py-2.5 text-xs uppercase tracking-[0.2em] text-[#f7f2ea] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-[#6f0107] active:translate-y-0 lg:px-[1.8vw] lg:py-[0.75vw] lg:text-[clamp(11px,0.85vw,15px)]"
+                                    disabled={soldOut}
+                                    className="group relative cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:bg-[#9B0209] rounded-full bg-[#9B0209] px-6 lg:w-[14vw] lg:min-w-44 py-2.5 text-xs uppercase tracking-[0.2em] text-[#f7f2ea] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-[#6f0107] active:translate-y-0 lg:px-[1.8vw] lg:py-[0.75vw] lg:text-[clamp(11px,0.85vw,15px)]"
                                 >
                                     {/* soft ring that pulses now and then */}
-                                    <span aria-hidden="true" className="cta-pulse pointer-events-none absolute inset-0 rounded-full border-2 border-[#9B0209]" />
-                                    {t("product.order")}
+                                    {!soldOut && <span aria-hidden="true" className="cta-pulse pointer-events-none absolute inset-0 rounded-full border-2 border-[#9B0209]" />}
+                                    {soldOut ? t("product.soldOut") : t("product.order")}
                                 </button>
                                 <Link
                                     to={`/bag/${currentCocktail.slug ?? currentCocktail.id}`}

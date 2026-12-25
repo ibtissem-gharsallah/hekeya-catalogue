@@ -43,7 +43,7 @@ const fetchProducts = () => {
             };
             const num = (v) => (v == null ? null : Number(v));
 
-            const toColor = (c) => ({ name: c.name, hex: c.hex, image: imageUrl(c.image_path) });
+            const toColor = (c) => ({ name: c.name, hex: c.hex, image: imageUrl(c.image_path), inStock: c.in_stock !== false });   // in_stock = false -> shown as out of stock
 
             const sliderLists = data.map((p) => {
                 // versions (e.g. Gemini Classic / Gemini Chic): each has its own price and its own colours. A bag without versions is exactly as before.
